@@ -1,4 +1,32 @@
-# Kata 3
+<div align="center">
+  <h1>Kata 3 · CSV to JSON</h1>
+  <p>
+    <strong>External data processing with Java</strong><br>
+    Read movie data from an API as CSV, validate each record, and export Java objects to JSON with metadata.
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/Java-26-orange" alt="Java 26">
+    <img src="https://img.shields.io/badge/Maven-3.9.16-red" alt="Maven 3.9.16">
+    <img src="https://img.shields.io/badge/Gson-2.14.0-blueviolet" alt="Gson 2.14.0">
+    <img src="https://img.shields.io/badge/JUnit-5.11.4-25A162" alt="JUnit 5.11.4">
+  </p>
+  <p>
+    <a href="#compilation-and-execution">Quick start</a> ·
+    <a href="#input-and-expected-output">Input and output</a> ·
+    <a href="#video">Video demo</a> ·
+    <a href="#verification">Tests</a>
+  </p>
+</div>
+
+## Table of contents
+
+| # | Section | # | Section |
+| --- | --- | --- | --- |
+| 1 | [Objective](#objective) | 6 | [Input and expected output](#input-and-expected-output) |
+| 2 | [Compilation and execution](#compilation-and-execution) | 7 | [Verification](#verification) |
+| 3 | [Request parameters](#request-parameters) | 8 | [Repetitions](#repetitions) |
+| 4 | [Technologies](#technologies) | 9 | [Video](#video) |
+| 5 | [Project Structure](#project-structure) | | |
 
 ## Objective
 
@@ -41,9 +69,9 @@ A source failure propagates as an error. `Main` opens the output file only after
 ## Technologies
 
 - Java 26.
-- Maven 3.9 or later.
-- Gson 2.14.0 for JSON serialization.
-- JUnit Jupiter 5.11.4 for tests.
+- Maven 3.9.16.
+- Gson 2.14.0
+- JUnit Jupiter 5.11.4
 
 Dependencies and build plugins are declared in `pom.xml`. The first Maven run may need Internet access to download dependencies.
 
