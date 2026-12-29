@@ -8,8 +8,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import software.ulpgc.katas.io.ArchiveBookReader;
-import software.ulpgc.katas.model.Metadata;
+import software.ulpgc.katas.application.domain.model.Metadata;
+import software.ulpgc.katas.application.usecases.ExportBooksUseCase;
+import software.ulpgc.katas.infrastructure.adapters.ArchiveJson;
+import software.ulpgc.katas.infrastructure.adapters.ArchiveBookReader;
+import software.ulpgc.katas.infrastructure.adapters.JsonWriter;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -50,7 +53,11 @@ class ArchiveBookReaderTest {
     }
 
     private ArchiveBookReader reader() {
-        return new ArchiveBookReader(client, endpoint, Duration.ofSeconds(3));
+        return new ArchiveBookReader(client, new ArchiveJson(), endpoint, Duration.ofSeconds(3));
+    }
+
+    private ExportBooksUseCase export(ArchiveBookReader reader) {
+        return new ExportBooksUseCase(reader, new JsonWriter(output));
     }
 
     private void respond(int status, String body) {
@@ -70,7 +77,7 @@ class ArchiveBookReaderTest {
     @ValueSource(ints = {3, 10, 20})
     void sendsGetAndWritesExpectedJson(int count) throws Exception {
         respond(200, Files.readString(Path.of("src/main/resources/books-example.json")));
-        var result = Main.export(reader(), count, output);
+        var result = export(reader()).execute(count);
         assertEquals("GET application/json q=collection:internetarchivebooks AND creator:* AND date:*"
                 + "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=date&rows=" + count + "&page=1&output=json", request.get());
         assertEquals(new Metadata(3, 2, 1), result.metadata());
@@ -82,7 +89,7 @@ class ArchiveBookReaderTest {
     @ValueSource(ints = {0, -1})
     void rejectsNonPositiveCountBeforeCallingServer(int count) {
         respond(200, "{}");
-        assertThrows(IllegalArgumentException.class, () -> reader().read(count));
+        assertThrows(IllegalArgumentException.class, () -> export(reader()).execute(count));
         assertNull(request.get());
     }
 
@@ -90,7 +97,7 @@ class ArchiveBookReaderTest {
     @ValueSource(strings = {"file:///test", "relative", "https://example.org?q=x", "https://example.org#fragment"})
     void rejectsInvalidEndpoint(String value) {
         assertThrows(IllegalArgumentException.class,
-                () -> new ArchiveBookReader(client, URI.create(value), Duration.ofSeconds(1)));
+                () -> new ArchiveBookReader(client, new ArchiveJson(), URI.create(value), Duration.ofSeconds(1)));
     }
 
     @ParameterizedTest
@@ -112,7 +119,7 @@ class ArchiveBookReaderTest {
     @Test
     void emptyCollectionIsAValidResponse() throws Exception {
         respond(200, "{\"response\":{\"docs\":[]}}");
-        assertEquals(new Metadata(0, 0, 0), Main.export(reader(), 1, output).metadata());
+        assertEquals(new Metadata(0, 0, 0), export(reader()).execute(1).metadata());
     }
 
     @Test
@@ -133,14 +140,14 @@ class ArchiveBookReaderTest {
             }
         });
         try {
-            assertFailure(new ArchiveBookReader(client, endpoint, Duration.ofMillis(250)), "Request timed out");
+            assertFailure(new ArchiveBookReader(client, new ArchiveJson(), endpoint, Duration.ofMillis(250)), "Request timed out");
         } finally {
             release.countDown();
         }
     }
 
     private void assertFailure(ArchiveBookReader reader, String message) throws IOException {
-        var error = assertThrows(IOException.class, () -> Main.export(reader, 10, output));
+        var error = assertThrows(IOException.class, () -> export(reader).execute(10));
         assertTrue(error.getMessage().contains(message), error.getMessage());
         assertEquals("previous export", Files.readString(output));
     }

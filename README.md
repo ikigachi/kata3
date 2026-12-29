@@ -74,13 +74,17 @@ The base package is `software.ulpgc.katas`.
 
 | Component | Responsibility |
 | --- | --- |
-| `Main` | Read arguments, configure the HTTP client, run the export and report the outcome. |
-| `io/BookReader` | Provide the input records for a requested count. |
-| `io/ArchiveBookReader` | Build and send the request and check the response status. |
-| `io/ArchiveJson` | Use Gson to read `response.docs` and normalize external fields into `BookData` objects. |
-| `service/BookTransformer` | Extract the UTC year, build valid `Book` records and calculate the counts. |
-| `model/BookExport` | Keep a snapshot of the records together with their `Metadata`. |
-| `io/JsonWriter` | Serialize the export to a file or output stream with Gson. |
+| `Main` | Read arguments, configure the HTTP client, connect the adapters to the use case and report the outcome. |
+| `application/domain/model` | Validate books and counters. A `BookExport` takes an immutable snapshot and requires the valid count to match its size. |
+| `application/ports` | `BookReader` supplies unvalidated `BookData` records. `BookWriter` accepts a complete `BookExport`. |
+| `application/usecases/ExportBooksUseCase` | Check the count, request the records, convert dates to UTC years, discard invalid entries, compute the summary and pass the result to the writer. |
+| `infrastructure/adapters/ArchiveBookReader` | Send the GET request, check the HTTP status and delegate decoding to the supplied `ArchiveJson` parser. |
+| `infrastructure/adapters/ArchiveJson` | Read `response.docs` with Gson and normalize the external fields. |
+| `infrastructure/adapters/JsonWriter` | Write UTF-8 JSON to a temporary file next to the destination and atomically replace it after the file closes successfully. |
+
+The use case receives both ports through its constructor. Tests can supply an in-memory reader and writer without starting an HTTP server or touching the filesystem. HTTP, Gson and file paths stay outside the application packages.
+
+If the filesystem cannot replace the file atomically, the export fails and preserves the previous result. Run the application from a writable directory on a filesystem that supports atomic replacement.
 
 ## Input and expected output
 
@@ -136,6 +140,8 @@ mvn test "-Dtest=ArchiveBookReaderTest"
 The test server returns the [sample response](src/main/resources/books-example.json). The client requests JSON and writes to a temporary file. The test compares the result with [expected.json](src/test/resources/expected.json) by content. Of the three sample records, two are valid and one lacks a creator.
 
 The full suite also checks HTTP 204, 404, 429 and 500, failure to connect, timeout, malformed JSON, missing fields, an empty collection, date conversion and preservation of an existing output after a failed request. The live catalog can change between runs.
+
+Run `mvn clean test` to include the in-memory tests, metadata checks and file failure cases. One test interrupts serialization after the first field has been flushed. Another prevents the final replacement. Both verify that the previous destination remains intact and no temporary file is left behind.
 
 ## Repetitions
 

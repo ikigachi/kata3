@@ -1,4 +1,4 @@
-package software.ulpgc.katas.model;
+package software.ulpgc.katas.application.domain.model;
 
 public record Book(String identifier, String title, String author, int year) {
     public Book {

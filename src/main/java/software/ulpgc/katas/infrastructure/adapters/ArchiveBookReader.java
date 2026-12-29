@@ -1,6 +1,7 @@
-package software.ulpgc.katas.io;
+package software.ulpgc.katas.infrastructure.adapters;
 
-import software.ulpgc.katas.model.BookData;
+import software.ulpgc.katas.application.ports.BookData;
+import software.ulpgc.katas.application.ports.BookReader;
 
 import java.io.IOException;
 import java.net.URI;
@@ -15,27 +16,28 @@ import java.util.List;
 
 public class ArchiveBookReader implements BookReader {
     private final HttpClient client;
+    private final ArchiveJson parser;
     private final URI endpoint;
     private final Duration timeout;
 
-    public ArchiveBookReader(HttpClient client, URI endpoint, Duration timeout) {
+    public ArchiveBookReader(HttpClient client, ArchiveJson parser, URI endpoint, Duration timeout) {
         if (endpoint.getHost() == null || endpoint.getQuery() != null || endpoint.getFragment() != null
                 || !("http".equalsIgnoreCase(endpoint.getScheme()) || "https".equalsIgnoreCase(endpoint.getScheme()))) {
             throw new IllegalArgumentException("Use an HTTP or HTTPS endpoint without a query or fragment.");
         }
         this.client = client;
+        this.parser = parser;
         this.endpoint = endpoint;
         this.timeout = timeout;
     }
 
     @Override
     public List<BookData> read(int count) throws IOException, InterruptedException {
-        if (count < 1) throw new IllegalArgumentException("Count must be positive.");
         HttpResponse<String> response = send(request(count));
         if (response.statusCode() != 200) {
             throw new IOException("Unexpected HTTP status: " + response.statusCode());
         }
-        return new ArchiveJson().parse(response.body());
+        return parser.parse(response.body());
     }
 
     private HttpRequest request(int count) {

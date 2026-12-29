@@ -1,4 +1,4 @@
-package software.ulpgc.katas.io;
+package software.ulpgc.katas.infrastructure.adapters;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -6,7 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
-import software.ulpgc.katas.model.BookData;
+import software.ulpgc.katas.application.ports.BookData;
 
 import java.io.IOException;
 import java.util.List;
