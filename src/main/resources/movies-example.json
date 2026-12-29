@@ -1,0 +1,24 @@
+{
+  "response": {
+    "docs": [
+      {
+        "identifier": "night_of_the_living_dead",
+        "title": "Night of the Living Dead",
+        "creator": "George A. Romero",
+        "date": "1968-10-01T00:00:00Z"
+      },
+      {
+        "identifier": "the_general",
+        "title": "The General",
+        "creator": "Buster Keaton",
+        "date": "1926-12-31T00:00:00Z"
+      },
+      {
+        "identifier": "invalid",
+        "title": "Invalid Movie",
+        "creator": "",
+        "date": "2020-01-01T00:00:00Z"
+      }
+    ]
+  }
+}
