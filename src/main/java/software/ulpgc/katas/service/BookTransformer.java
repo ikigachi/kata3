@@ -2,33 +2,32 @@ package software.ulpgc.katas.service;
 
 import software.ulpgc.katas.model.Metadata;
 import software.ulpgc.katas.model.Book;
+import software.ulpgc.katas.model.BookData;
 import software.ulpgc.katas.model.BookExport;
-import software.ulpgc.katas.parser.CsvParser;
-import software.ulpgc.katas.parser.BookParser;
 
-import java.io.IOException;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
 public class BookTransformer {
-    public BookExport transform(List<String> lines) throws IOException {
-        if (lines.isEmpty()) {
-            return new BookExport(List.of(), new Metadata(0, 0, 0));
-        }
-
-        List<String> header = CsvParser.parse(lines.getFirst())
-                .orElseThrow(() -> new IOException("Malformed CSV header."));
-        if (!header.equals(List.of("identifier", "title", "creator", "date"))) {
-            throw new IOException("Expected CSV columns: identifier,title,creator,date.");
-        }
-
-        List<Book> books = lines.stream()
-                .skip(1)
-                .map(BookParser::parse)
+    public BookExport transform(List<BookData> documents) {
+        List<Book> books = documents.stream()
+                .map(this::toBook)
                 .flatMap(Optional::stream)
                 .toList();
-        int total = lines.size() - 1;
         return new BookExport(books,
-                new Metadata(total, books.size(), total - books.size()));
+                new Metadata(documents.size(), books.size(), documents.size() - books.size()));
+    }
+
+    private Optional<Book> toBook(BookData data) {
+        if (data.date() == null) return Optional.empty();
+        try {
+            int year = Instant.parse(data.date()).atOffset(ZoneOffset.UTC).getYear();
+            return Optional.of(new Book(data.identifier(), data.title(), data.creator(), year));
+        } catch (DateTimeException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 }

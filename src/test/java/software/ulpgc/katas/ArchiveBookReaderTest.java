@@ -1,98 +1,147 @@
 package software.ulpgc.katas;
 
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import software.ulpgc.katas.io.ArchiveBookReader;
-import software.ulpgc.katas.io.CsvSource;
 import software.ulpgc.katas.model.Metadata;
-import software.ulpgc.katas.model.BookExport;
 
-import java.io.ByteArrayInputStream;
-import java.io.FilterInputStream;
 import java.io.IOException;
-import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URLDecoder;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class ArchiveBookReaderTest {
-    private static final String CSV = """
-            "identifier","title","creator","date"
-            "id","Example","Creator","2000-01-01T00:00:00Z"
-            """;
+    private final AtomicReference<String> request = new AtomicReference<>();
+    private HttpServer server;
+    private HttpClient client;
+    private URI endpoint;
+    private Path output;
+
+    @BeforeEach
+    void start(@TempDir Path temp) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/advancedsearch.php");
+        server.start();
+        client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+        output = temp.resolve("output.json");
+        Files.writeString(output, "previous export");
+    }
+
+    @AfterEach
+    void stop() {
+        if (server != null) server.stop(0);
+        client.close();
+    }
+
+    private ArchiveBookReader reader() {
+        return new ArchiveBookReader(client, endpoint, Duration.ofSeconds(3));
+    }
+
+    private void respond(int status, String body) {
+        server.createContext("/advancedsearch.php", exchange -> {
+            try (exchange) {
+                request.set(exchange.getRequestMethod() + " " + exchange.getRequestHeaders().getFirst("Accept")
+                        + " " + URLDecoder.decode(exchange.getRequestURI().getRawQuery(), StandardCharsets.UTF_8));
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(status, status == 204 ? -1 : bytes.length);
+                if (status != 204) exchange.getResponseBody().write(bytes);
+            }
+        });
+    }
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 3, 10, 20})
-    void sendsRequestedCountToTheServer(int count) throws IOException {
-        CsvSource source = uri -> {
-            assertEquals("https", uri.getScheme());
-            assertEquals("archive.org", uri.getHost());
-            assertEquals("/advancedsearch.php", uri.getPath());
-            String query = URLDecoder.decode(uri.getRawQuery(), StandardCharsets.UTF_8);
-            assertTrue(query.contains("&rows=" + count + "&"));
-            assertTrue(query.contains("q=collection:internetarchivebooks AND creator:* AND date:*"));
-            assertTrue(query.contains("&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=date&"));
-            assertTrue(query.endsWith("&page=1&output=csv"));
-            return response(CSV);
-        };
-
-        BookExport result = new ArchiveBookReader(source).read(count);
-
-        assertEquals(new Metadata(1, 1, 0), result.metadata());
+    @ValueSource(ints = {3, 10, 20})
+    void sendsGetAndWritesExpectedJson(int count) throws Exception {
+        respond(200, Files.readString(Path.of("src/main/resources/books-example.json")));
+        var result = Main.export(reader(), count, output);
+        assertEquals("GET application/json q=collection:internetarchivebooks AND creator:* AND date:*"
+                + "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=date&rows=" + count + "&page=1&output=json", request.get());
+        assertEquals(new Metadata(3, 2, 1), result.metadata());
+        assertEquals(JsonParser.parseString(Files.readString(Path.of("src/test/resources/expected.json"))),
+                JsonParser.parseString(Files.readString(output)));
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
-    void rejectsInvalidCountsBeforeOpeningSource(int count) {
-        CsvSource source = uri -> {
-            throw new AssertionError("Invalid counts must not reach the API.");
-        };
+    void rejectsNonPositiveCountBeforeCallingServer(int count) {
+        respond(200, "{}");
+        assertThrows(IllegalArgumentException.class, () -> reader().read(count));
+        assertNull(request.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file:///test", "relative", "https://example.org?q=x", "https://example.org#fragment"})
+    void rejectsInvalidEndpoint(String value) {
         assertThrows(IllegalArgumentException.class,
-                () -> new ArchiveBookReader(source).read(count));
+                () -> new ArchiveBookReader(client, URI.create(value), Duration.ofSeconds(1)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {204, 404, 429, 500})
+    void checksStatusBeforeReadingJson(int status) throws IOException {
+        respond(status, "not JSON");
+        assertFailure(reader(), "HTTP status: " + status);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null", "[]", "{}", "not JSON", "{'response':{'docs':[]}}",
+            "{\"response\":null}", "{\"response\":{}}", "{\"response\":{\"docs\":null}}",
+            "{\"response\":{\"docs\":{}}}", "{\"response\":{\"docs\":[]}} trailing"})
+    void malformedOrMissingDataPreservesPreviousExport(String body) throws IOException {
+        respond(200, body);
+        assertFailure(reader(), "Invalid JSON response");
     }
 
     @Test
-    void propagatesSourceErrors() {
-        CsvSource source = uri -> {
-            throw new IOException("Source unavailable");
-        };
-        IOException error = assertThrows(IOException.class,
-                () -> new ArchiveBookReader(source).read(10));
-        assertEquals("Source unavailable", error.getMessage());
+    void emptyCollectionIsAValidResponse() throws Exception {
+        respond(200, "{\"response\":{\"docs\":[]}}");
+        assertEquals(new Metadata(0, 0, 0), Main.export(reader(), 1, output).metadata());
     }
 
     @Test
-    void closesOwnedStreamAfterSuccess() throws IOException {
-        AtomicBoolean closed = new AtomicBoolean();
-        CsvSource source = uri -> trackedResponse(CSV, closed);
-        new ArchiveBookReader(source).read(10);
-        assertTrue(closed.get());
+    void reportsConnectionFailure() throws IOException {
+        server.stop(0);
+        server = null;
+        assertFailure(reader(), "Connection failed");
     }
 
     @Test
-    void closesOwnedStreamWhenResponseIsNotCsv() {
-        AtomicBoolean closed = new AtomicBoolean();
-        CsvSource source = uri -> trackedResponse("<html>Unavailable</html>", closed);
-        assertThrows(IOException.class, () -> new ArchiveBookReader(source).read(10));
-        assertTrue(closed.get());
-    }
-
-    private static InputStream response(String csv) {
-        return new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static InputStream trackedResponse(String csv, AtomicBoolean closed) {
-        return new FilterInputStream(response(csv)) {
-            @Override
-            public void close() throws IOException {
-                closed.set(true);
-                super.close();
+    void reportsRequestTimeout() throws IOException {
+        var release = new CountDownLatch(1);
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                release.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
-        };
+        });
+        try {
+            assertFailure(new ArchiveBookReader(client, endpoint, Duration.ofMillis(250)), "Request timed out");
+        } finally {
+            release.countDown();
+        }
+    }
+
+    private void assertFailure(ArchiveBookReader reader, String message) throws IOException {
+        var error = assertThrows(IOException.class, () -> Main.export(reader, 10, output));
+        assertTrue(error.getMessage().contains(message), error.getMessage());
+        assertEquals("previous export", Files.readString(output));
     }
 }

@@ -1,0 +1,24 @@
+{
+  "response": {
+    "docs": [
+      {
+        "identifier": "frankenstein",
+        "title": "Frankenstein",
+        "creator": "Mary Shelley",
+        "date": "1818-01-01T00:00:00Z"
+      },
+      {
+        "identifier": "pride",
+        "title": "Pride and Prejudice",
+        "creator": "Jane Austen",
+        "date": "1813-01-01T00:00:00Z"
+      },
+      {
+        "identifier": "invalid",
+        "title": "Invalid Book",
+        "creator": "",
+        "date": "2020-01-01T00:00:00Z"
+      }
+    ]
+  }
+}
