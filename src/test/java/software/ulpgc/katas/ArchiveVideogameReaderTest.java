@@ -8,8 +8,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import software.ulpgc.katas.io.ArchiveVideogameReader;
-import software.ulpgc.katas.model.Metadata;
+import software.ulpgc.katas.application.domain.model.Metadata;
+import software.ulpgc.katas.application.usecases.ExportVideogamesUseCase;
+import software.ulpgc.katas.infrastructure.adapters.ArchiveJson;
+import software.ulpgc.katas.infrastructure.adapters.ArchiveVideogameReader;
+import software.ulpgc.katas.infrastructure.adapters.JsonWriter;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -50,7 +53,11 @@ class ArchiveVideogameReaderTest {
     }
 
     private ArchiveVideogameReader reader() {
-        return new ArchiveVideogameReader(client, endpoint, Duration.ofSeconds(3));
+        return new ArchiveVideogameReader(client, new ArchiveJson(), endpoint, Duration.ofSeconds(3));
+    }
+
+    private ExportVideogamesUseCase export(ArchiveVideogameReader reader) {
+        return new ExportVideogamesUseCase(reader, new JsonWriter(output));
     }
 
     private void respond(int status, String body) {
@@ -70,7 +77,7 @@ class ArchiveVideogameReaderTest {
     @ValueSource(ints = {3, 10, 20})
     void sendsGetAndWritesExpectedJson(int count) throws Exception {
         respond(200, Files.readString(Path.of("src/main/resources/videogames-example.json")));
-        var result = Main.export(reader(), count, output);
+        var result = export(reader()).execute(count);
         assertEquals("GET application/json q=collection:softwarelibrary_msdos_games AND creator:* AND date:*"
                 + "&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=date&rows=" + count + "&page=1&output=json", request.get());
         assertEquals(new Metadata(3, 2, 1), result.metadata());
@@ -82,7 +89,7 @@ class ArchiveVideogameReaderTest {
     @ValueSource(ints = {0, -1})
     void rejectsNonPositiveCountBeforeCallingServer(int count) {
         respond(200, "{}");
-        assertThrows(IllegalArgumentException.class, () -> reader().read(count));
+        assertThrows(IllegalArgumentException.class, () -> export(reader()).execute(count));
         assertNull(request.get());
     }
 
@@ -90,7 +97,7 @@ class ArchiveVideogameReaderTest {
     @ValueSource(strings = {"file:///test", "relative", "https://example.org?q=x", "https://example.org#fragment"})
     void rejectsInvalidEndpoint(String value) {
         assertThrows(IllegalArgumentException.class,
-                () -> new ArchiveVideogameReader(client, URI.create(value), Duration.ofSeconds(1)));
+                () -> new ArchiveVideogameReader(client, new ArchiveJson(), URI.create(value), Duration.ofSeconds(1)));
     }
 
     @ParameterizedTest
@@ -112,7 +119,7 @@ class ArchiveVideogameReaderTest {
     @Test
     void emptyCollectionIsAValidResponse() throws Exception {
         respond(200, "{\"response\":{\"docs\":[]}}");
-        assertEquals(new Metadata(0, 0, 0), Main.export(reader(), 1, output).metadata());
+        assertEquals(new Metadata(0, 0, 0), export(reader()).execute(1).metadata());
     }
 
     @Test
@@ -133,14 +140,14 @@ class ArchiveVideogameReaderTest {
             }
         });
         try {
-            assertFailure(new ArchiveVideogameReader(client, endpoint, Duration.ofMillis(250)), "Request timed out");
+            assertFailure(new ArchiveVideogameReader(client, new ArchiveJson(), endpoint, Duration.ofMillis(250)), "Request timed out");
         } finally {
             release.countDown();
         }
     }
 
     private void assertFailure(ArchiveVideogameReader reader, String message) throws IOException {
-        var error = assertThrows(IOException.class, () -> Main.export(reader, 10, output));
+        var error = assertThrows(IOException.class, () -> export(reader).execute(10));
         assertTrue(error.getMessage().contains(message), error.getMessage());
         assertEquals("previous export", Files.readString(output));
     }

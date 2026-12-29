@@ -1,6 +1,4 @@
-package software.ulpgc.katas.io;
-
-import software.ulpgc.katas.model.VideogameData;
+package software.ulpgc.katas.application.ports;
 
 import java.io.IOException;
 import java.util.List;

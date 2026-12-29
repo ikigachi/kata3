@@ -1,4 +1,4 @@
-package software.ulpgc.katas.model;
+package software.ulpgc.katas.application.domain.model;
 
 public record Videogame(String identifier, String name, String creator, int year) {
     public Videogame {

@@ -1,10 +1,9 @@
 package software.ulpgc.katas;
 
-import software.ulpgc.katas.io.ArchiveVideogameReader;
-import software.ulpgc.katas.io.JsonWriter;
-import software.ulpgc.katas.io.VideogameReader;
-import software.ulpgc.katas.model.VideogameExport;
-import software.ulpgc.katas.service.VideogameTransformer;
+import software.ulpgc.katas.application.usecases.ExportVideogamesUseCase;
+import software.ulpgc.katas.infrastructure.adapters.ArchiveJson;
+import software.ulpgc.katas.infrastructure.adapters.ArchiveVideogameReader;
+import software.ulpgc.katas.infrastructure.adapters.JsonWriter;
 
 import java.io.IOException;
 import java.net.URI;
@@ -22,8 +21,9 @@ public class Main {
             int count = args.length > 1 ? Integer.parseInt(args[1]) : 10;
             Path output = Path.of("output.json");
             try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
-                VideogameReader reader = new ArchiveVideogameReader(client, endpoint, Duration.ofSeconds(15));
-                VideogameExport result = export(reader, count, output);
+                var reader = new ArchiveVideogameReader(client, new ArchiveJson(), endpoint, Duration.ofSeconds(15));
+                var export = new ExportVideogamesUseCase(reader, new JsonWriter(output));
+                var result = export.execute(count);
                 System.out.println("JSON written to " + output);
                 System.out.println(result.metadata());
             }
@@ -38,11 +38,5 @@ public class Main {
             System.err.println(e.getMessage());
             System.exit(1);
         }
-    }
-
-    static VideogameExport export(VideogameReader reader, int count, Path output) throws IOException, InterruptedException {
-        VideogameExport result = new VideogameTransformer().transform(reader.read(count));
-        new JsonWriter().write(result, output);
-        return result;
     }
 }
