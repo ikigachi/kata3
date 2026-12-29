@@ -1,4 +1,4 @@
-package software.ulpgc.katas.model;
+package software.ulpgc.katas.application.domain.model;
 
 public record Movie(String identifier, String title, String creator, int year) {
     public Movie {

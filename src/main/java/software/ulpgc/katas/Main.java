@@ -1,10 +1,9 @@
 package software.ulpgc.katas;
 
-import software.ulpgc.katas.io.ArchiveMovieReader;
-import software.ulpgc.katas.io.JsonWriter;
-import software.ulpgc.katas.io.MovieReader;
-import software.ulpgc.katas.model.MovieExport;
-import software.ulpgc.katas.service.MovieTransformer;
+import software.ulpgc.katas.application.usecases.ExportMoviesUseCase;
+import software.ulpgc.katas.infrastructure.adapters.ArchiveJson;
+import software.ulpgc.katas.infrastructure.adapters.ArchiveMovieReader;
+import software.ulpgc.katas.infrastructure.adapters.JsonWriter;
 
 import java.io.IOException;
 import java.net.URI;
@@ -22,8 +21,9 @@ public class Main {
             int count = args.length > 1 ? Integer.parseInt(args[1]) : 10;
             Path output = Path.of("output.json");
             try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
-                MovieReader reader = new ArchiveMovieReader(client, endpoint, Duration.ofSeconds(15));
-                MovieExport result = export(reader, count, output);
+                var reader = new ArchiveMovieReader(client, new ArchiveJson(), endpoint, Duration.ofSeconds(15));
+                var export = new ExportMoviesUseCase(reader, new JsonWriter(output));
+                var result = export.execute(count);
                 System.out.println("JSON written to " + output);
                 System.out.println(result.metadata());
             }
@@ -38,11 +38,5 @@ public class Main {
             System.err.println(e.getMessage());
             System.exit(1);
         }
-    }
-
-    static MovieExport export(MovieReader reader, int count, Path output) throws IOException, InterruptedException {
-        MovieExport result = new MovieTransformer().transform(reader.read(count));
-        new JsonWriter().write(result, output);
-        return result;
     }
 }
