@@ -2,33 +2,32 @@ package software.ulpgc.katas.service;
 
 import software.ulpgc.katas.model.Metadata;
 import software.ulpgc.katas.model.Videogame;
+import software.ulpgc.katas.model.VideogameData;
 import software.ulpgc.katas.model.VideogameExport;
-import software.ulpgc.katas.parser.CsvParser;
-import software.ulpgc.katas.parser.VideogameParser;
 
-import java.io.IOException;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
 public class VideogameTransformer {
-    public VideogameExport transform(List<String> lines) throws IOException {
-        if (lines.isEmpty()) {
-            return new VideogameExport(List.of(), new Metadata(0, 0, 0));
-        }
-
-        List<String> header = CsvParser.parse(lines.getFirst())
-                .orElseThrow(() -> new IOException("Malformed CSV header."));
-        if (!header.equals(List.of("identifier", "title", "creator", "date"))) {
-            throw new IOException("Expected CSV columns: identifier,title,creator,date.");
-        }
-
-        List<Videogame> videogames = lines.stream()
-                .skip(1)
-                .map(VideogameParser::parse)
+    public VideogameExport transform(List<VideogameData> documents) {
+        List<Videogame> videogames = documents.stream()
+                .map(this::toVideogame)
                 .flatMap(Optional::stream)
                 .toList();
-        int total = lines.size() - 1;
         return new VideogameExport(videogames,
-                new Metadata(total, videogames.size(), total - videogames.size()));
+                new Metadata(documents.size(), videogames.size(), documents.size() - videogames.size()));
+    }
+
+    private Optional<Videogame> toVideogame(VideogameData data) {
+        if (data.date() == null) return Optional.empty();
+        try {
+            int year = Instant.parse(data.date()).atOffset(ZoneOffset.UTC).getYear();
+            return Optional.of(new Videogame(data.identifier(), data.title(), data.creator(), year));
+        } catch (DateTimeException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 }
