@@ -34,9 +34,10 @@ Request videogames from the Internet Archive search API, convert the returned da
 
 ## Compilation and execution
 
-From the repository root with JDK 26 and Maven 3.9.16, run:
+From the repository root, check that Maven reports Apache Maven 3.9.16 and JDK 26. Then run the tests and the example.
 
 ```sh
+mvn --version
 mvn clean test
 mvn exec:java
 ```
